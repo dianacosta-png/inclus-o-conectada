@@ -204,5 +204,13 @@
     },
   });
 
+  // Compartilha a conversão e o envio com o campo de foto individual.
+  window.IFInclusaoImage = {
+    isHeic: isHeic,
+    isImage: isImage,
+    fromHeic: fromHeic,
+    prepareAndPersist: prepareAndPersist
+  };
+
   window.CMS.registerWidget("multiimage", Control, Preview);
 })();

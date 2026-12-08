@@ -293,10 +293,10 @@ collections:
                 fields:
                   - label: "Foto"
                     name: "src"
-                    widget: "image"
+                    widget: "heicimage"
                     media_folder: "/public/fotos"
                     public_folder: "/fotos"
-                    hint: "Clique para fazer upload da foto."
+                    hint: "Clique ou arraste uma foto. Imagens HEIC são convertidas para JPG automaticamente antes do envio."
                   - label: "Título"
                     name: "title"
                     widget: "string"
