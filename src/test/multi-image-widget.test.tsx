@@ -37,22 +37,24 @@ function select(container: HTMLElement, files: File[]) {
 describe("administrative gallery", () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it("selects several photos, removes one, and keeps existing URLs when adding", async () => {
+  it("adds every selected photo to the gallery right away, keeping existing ones, and removes one individually", async () => {
     vi.stubGlobal("URL", { createObjectURL: vi.fn((f: File) => `blob:${f.name}`), revokeObjectURL: vi.fn() });
     const Control = loadControl();
     const persist = vi.fn().mockResolvedValue({ type: "ADD_DRAFT_ENTRY_MEDIA_FILE" });
     const changed = vi.fn();
-    const { container } = render(<Control value={["/fotos/existing.jpg"]} onChange={changed} onPersistMedia={persist} field={field} />);
-    const files = [new File(["a"], "a.jpg", { type: "image/jpeg" }), new File(["b"], "b.jpg", { type: "image/jpeg" })];
-    select(container, files);
-    await screen.findByRole("button", { name: "Adicionar 2 foto(s)" });
-    fireEvent.click(screen.getAllByTitle("Remover")[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Adicionar 1 foto(s)" }));
-    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
-    expect(persist).toHaveBeenCalledTimes(1);
-    expect(persist.mock.calls[0][0].name).toMatch(/-b\.jpg$/);
+    const { container, rerender } = render(<Control value={["/fotos/existing.jpg"]} onChange={changed} onPersistMedia={persist} field={field} />);
+    select(container, [new File(["a"], "a.jpg", { type: "image/jpeg" }), new File(["b"], "b.jpg", { type: "image/jpeg" })]);
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+    expect(persist).toHaveBeenCalledTimes(2);
     expect(persist.mock.calls[0][1]).toEqual({ field });
-    expect(changed.mock.calls[0][0]).toEqual(["/fotos/existing.jpg", `/fotos/uploads/${persist.mock.calls[0][0].name}`]);
+    const names = persist.mock.calls.map((c) => c[0].name);
+    expect(names[0]).toMatch(/-a\.jpg$/);
+    expect(names[1]).toMatch(/-b\.jpg$/);
+    const all = ["/fotos/existing.jpg", ...names.map((n) => `/fotos/uploads/${n}`)];
+    expect(changed.mock.calls[1][0]).toEqual(all);
+    rerender(<Control value={all} onChange={changed} onPersistMedia={persist} field={field} />);
+    fireEvent.click(screen.getAllByTitle("Remover")[1]);
+    expect(changed.mock.calls[2][0]).toEqual([all[0], all[2]]);
   });
 
   it("shows a clear message and keeps the photo when adding fails", async () => {
@@ -62,7 +64,6 @@ describe("administrative gallery", () => {
     const changed = vi.fn();
     const { container } = render(<Control value={[]} onChange={changed} onPersistMedia={persist} field={field} />);
     select(container, [new File(["c"], "festa.jpg", { type: "image/jpeg" })]);
-    fireEvent.click(await screen.findByRole("button", { name: "Adicionar 1 foto(s)" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain('Não foi possível adicionar a foto "festa.jpg"');
     expect(changed).not.toHaveBeenCalled();
@@ -76,7 +77,6 @@ describe("administrative gallery", () => {
     const { container } = render(<Control value={[]} onChange={vi.fn()} onPersistMedia={persist} field={field} />);
     const big = new File([new Uint8Array(11 * 1024 * 1024)], "grande.gif", { type: "image/gif" });
     select(container, [big]);
-    fireEvent.click(await screen.findByRole("button", { name: "Adicionar 1 foto(s)" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("O limite é 10 MB por foto");
     expect(persist).not.toHaveBeenCalled();
@@ -91,7 +91,6 @@ describe("administrative gallery", () => {
     const changed = vi.fn();
     const { container } = render(<Control value={[]} onChange={changed} onPersistMedia={persist} field={field} />);
     select(container, [new File(["h"], "IMG_1.HEIC", { type: "" })]);
-    fireEvent.click(await screen.findByRole("button", { name: "Adicionar 1 foto(s)" }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
     expect(heic2any).toHaveBeenCalledTimes(1);
     expect(persist.mock.calls[0][0].name).toMatch(/-img-1\.jpg$/);

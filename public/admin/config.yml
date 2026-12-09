@@ -265,7 +265,7 @@ collections:
                 value_type: "int"
                 default: 0
                 min: 0
-                hint: "Se as fotos estão nomeadas 1.jpg, 2.jpg, 3.jpg... informe a quantidade total aqui."
+                hint: "Só para fotos já colocadas na pasta public/fotos/ANO com nomes 1.jpg, 2.jpg, 3.jpg... Para fotos enviadas por aqui, use o campo Enviar várias fotos (não altere este número)."
               - label: "Extensão das fotos numeradas"
                 name: "autoExt"
                 widget: "select"
@@ -282,7 +282,7 @@ collections:
                 media_folder: "/public/fotos/uploads"
                 public_folder: "/fotos/uploads"
                 required: false
-                hint: "Arraste ou selecione várias fotos de uma vez, confira as prévias, clique em Adicionar e depois em Publicar."
+                hint: "Arraste ou selecione várias fotos de uma vez. Elas entram na galeria automaticamente; depois clique em Publicar."
               - label: "Fotos avulsas"
                 name: "photos"
                 widget: "list"

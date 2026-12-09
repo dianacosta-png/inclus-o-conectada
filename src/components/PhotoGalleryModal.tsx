@@ -98,7 +98,11 @@ type PhotoGalleryModalProps = {
 // ── Componente ─────────────────────────────────────────────────────────────
 
 export function PhotoGalleryModal({ isOpen, onClose, year }: PhotoGalleryModalProps) {
-  const photos = photosByYear[year] ?? [];
+  const [failed, setFailed] = useState<Set<string>>(() => new Set());
+  // Esconde fotos cujo arquivo não existe (ex.: quantidade numerada maior que os arquivos enviados).
+  const photos = (photosByYear[year] ?? []).filter((p) => !failed.has(p.src));
+  const markFailed = (src: string) =>
+    setFailed((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
   const videos: VideoItem[] = videosData.videos.filter((v) => v.year === year);
 
   const hasPhotos = photos.length > 0;
@@ -190,7 +194,7 @@ export function PhotoGalleryModal({ isOpen, onClose, year }: PhotoGalleryModalPr
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {photos.map((photo, index) => (
                   <motion.button
-                    key={photo.id}
+                    key={photo.src}
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ delay: index * 0.02 }}
@@ -202,6 +206,7 @@ export function PhotoGalleryModal({ isOpen, onClose, year }: PhotoGalleryModalPr
                       alt={photo.title}
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                       loading="lazy"
+                      onError={() => markFailed(photo.src)}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3">
                       <p className="text-white text-sm font-semibold leading-tight">{photo.title}</p>

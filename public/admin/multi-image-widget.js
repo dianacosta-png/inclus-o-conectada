@@ -112,7 +112,10 @@
         var ok = res.filter(function (x) { return !(x instanceof Error); });
         var errs = res.filter(function (x) { return x instanceof Error; }).map(function (e) { return e.message; });
         var add = ok.map(function (f) { return { file: f, url: URL.createObjectURL(f) }; });
-        self.setState({ pending: self.state.pending.concat(add), notice: "", error: (skipped + errs.join(" ")).trim() });
+        // Adiciona as fotos à galeria logo após a seleção, para que não se percam ao clicar em Publicar.
+        self.setState({ pending: self.state.pending.concat(add), notice: "", error: (skipped + errs.join(" ")).trim() }, function () {
+          if (add.length) self.uploadAll(true);
+        });
       });
     },
     removePending: function (i) {
@@ -127,10 +130,10 @@
       v.splice(i, 1);
       this.props.onChange(v);
     },
-    uploadAll: async function () {
+    uploadAll: async function (keepError) {
       if (this.state.busy) return;
       var self = this;
-      self.setState({ busy: true, error: "", notice: "" });
+      self.setState(keepError === true ? { busy: true, notice: "" } : { busy: true, notice: "", error: "" });
       var saved = toList(self.props.value);
       var left = self.state.pending.slice();
       var local = Object.assign({}, self.state.local);
@@ -172,14 +175,15 @@
             onChange: function (e) { self.addFiles(e.target.files); e.target.value = ""; } })
         ),
         this.state.pending.length ? h("div", null,
-          h("div", { style: {"marginTop": "12px", "fontWeight": "600"} }, "Prontas para adicionar (" + this.state.pending.length + ")"),
+          h("div", { style: {"marginTop": "12px", "fontWeight": "600"} }, (this.state.busy ? "Adicionando à galeria (" : "Não adicionadas (") + this.state.pending.length + ")"),
           h("div", { style: grid }, this.state.pending.map(function (p, i) {
             return h("div", { key: p.url, style: tile },
               h("img", { src: p.url, alt: p.file.name, style: {"width": "100%", "height": "100%", "objectFit": "cover"} }),
               !self.state.busy && h("button", { type: "button", style: del, title: "Remover", onClick: function () { self.removePending(i); } }, "×"));
           })),
           h("button", { type: "button", style: Object.assign({}, btn, this.state.busy ? { opacity: 0.6 } : {}), disabled: this.state.busy, onClick: this.uploadAll },
-            this.state.busy ? "Adicionando..." : "Adicionar " + this.state.pending.length + " foto(s)")
+            this.state.busy ? "Adicionando..." : "Adicionar " + this.state.pending.length + " foto(s)"),
+          !this.state.busy && h("div", { style: {"fontSize": "12px", "marginTop": "6px", "color": "#8a1c14"} }, "Estas fotos ainda NÃO estão na galeria. Clique em Adicionar antes de Publicar.")
         ) : null,
         this.state.error ? h("div", { role: "alert", style: errorBox }, this.state.error) : null,
         this.state.notice ? h("div", { role: "status", style: okBox }, this.state.notice) : null,
