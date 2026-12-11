@@ -29,14 +29,53 @@
 
   function isHeic(f) { return /^image\/hei[cf]/.test(f.type) || /\.hei[cf]$/i.test(f.name); }
   function isImage(f) { return /^image\//.test(f.type) || isHeic(f); }
-  // Converte fotos HEIC/HEIF (iPhone) para JPEG, que todos os navegadores exibem.
+  // Só aceita um JPEG convertido depois de o navegador conseguir decodificá-lo.
+  function validateConverted(blob, name) {
+    return new Promise(function (resolve, reject) {
+      if (!(blob instanceof Blob) || !blob.size || blob.type !== "image/jpeg") {
+        reject(new Error("A conversão da foto HEIC \"" + name + "\" gerou uma imagem inválida. O arquivo não foi enviado. Tente novamente ou exporte a foto como JPG."));
+        return;
+      }
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      var timer = setTimeout(function () { finish(false); }, 30000);
+      function finish(ok) {
+        clearTimeout(timer);
+        img.onload = img.onerror = null;
+        URL.revokeObjectURL(url);
+        if (ok) resolve(blob);
+        else reject(new Error("Não foi possível ler a foto convertida \"" + name + "\". O arquivo não foi enviado. Tente novamente ou exporte a foto como JPG."));
+      }
+      img.onload = function () { finish(img.naturalWidth > 0 && img.naturalHeight > 0); };
+      img.onerror = function () { finish(false); };
+      img.src = url;
+    });
+  }
+
+  // Uma conversão por vez, inclusive entre campos, para não esgotar a memória.
+  var conversionQueue = Promise.resolve();
   function fromHeic(f) {
     if (!isHeic(f)) return Promise.resolve(f);
-    if (typeof window.heic2any !== "function") return Promise.reject(new Error("Não foi possível converter a foto HEIC \"" + f.name + "\". Recarregue a página e tente novamente."));
-    return window.heic2any({ blob: f, toType: "image/jpeg", quality: 0.85 }).then(function (b) {
-      if (Array.isArray(b)) b = b[0];
-      return new File([b], f.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
-    }, function () { throw new Error("Não foi possível converter a foto HEIC \"" + f.name + "\". Tente outra foto ou converta para JPG."); });
+    var job = conversionQueue.then(async function () {
+      var blob;
+      try {
+        if (typeof window.HeicTo !== "function") throw new Error("Conversor indisponível");
+        blob = await window.HeicTo({ blob: f, type: "image/jpeg", quality: 0.9 });
+        await validateConverted(blob, f.name);
+      } catch (primaryError) {
+        try {
+          if (typeof window.heic2any !== "function") throw primaryError;
+          blob = await window.heic2any({ blob: f, toType: "image/jpeg", quality: 0.9 });
+          if (Array.isArray(blob)) blob = blob[0];
+          await validateConverted(blob, f.name);
+        } catch (fallbackError) {
+          throw new Error("Não foi possível converter a foto HEIC \"" + f.name + "\" com segurança. Ela não foi enviada. Tente novamente; se persistir, exporte a original como JPG no celular e envie esse arquivo.");
+        }
+      }
+      return new File([blob], f.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+    });
+    conversionQueue = job.catch(function () {});
+    return job;
   }
 
   // Reduz fotos grandes (ex.: de celular) para evitar falhas no envio.
@@ -68,6 +107,7 @@
       throw new Error("O painel não conseguiu preparar o envio. Recarregue a página e tente novamente.");
     }
     var file = await compress(original);
+    if (file !== original) await validateConverted(file, original.name);
     if (file.size > MAX_BYTES) {
       throw new Error("A foto \"" + original.name + "\" é grande demais (" + mb(file.size) + "). O limite é 10 MB por foto. Reduza a imagem e tente novamente.");
     }
@@ -100,25 +140,30 @@
       var local = this.state.local;
       Object.keys(local).forEach(function (k) { URL.revokeObjectURL(local[k]); });
     },
-    addFiles: function (files) {
-      if (this.state.busy) return;
+    addFiles: async function (files) {
+      if (this.state.busy || this.processing) return;
+      this.processing = true;
       var self = this;
       var all = Array.prototype.slice.call(files);
       var imgs = all.filter(isImage);
-      var skipped = imgs.length < all.length ? "Alguns arquivos não são imagens e foram ignorados. " : "";
-      var heic = imgs.some(isHeic);
-      if (heic) self.setState({ notice: "Convertendo fotos HEIC...", error: "" });
-      Promise.all(imgs.map(function (f) { return fromHeic(f).then(function (x) { return x; }, function (e) { return e; }); })).then(function (res) {
-        var ok = res.filter(function (x) { return !(x instanceof Error); });
-        var errs = res.filter(function (x) { return x instanceof Error; }).map(function (e) { return e.message; });
-        var add = ok.map(function (f) { return { file: f, url: URL.createObjectURL(f) }; });
-        // Adiciona as fotos à galeria logo após a seleção, para que não se percam ao clicar em Publicar.
-        self.setState({ pending: self.state.pending.concat(add), notice: "", error: (skipped + errs.join(" ")).trim() }, function () {
-          if (add.length) self.uploadAll(true);
-        });
+      var errs = imgs.length < all.length ? ["Alguns arquivos não são imagens e foram ignorados."] : [];
+      var add = [];
+      self.setState({ busy: true, notice: "Preparando fotos...", error: "" });
+      for (var i = 0; i < imgs.length; i++) {
+        self.setState({ notice: "Preparando foto " + (i + 1) + " de " + imgs.length + "..." });
+        try {
+          var file = await fromHeic(imgs[i]);
+          add.push({ file: file, url: URL.createObjectURL(file) });
+        } catch (e) { errs.push(e.message || "Não foi possível preparar a foto."); }
+      }
+      self.processing = false;
+      // Associa automaticamente apenas arquivos preparados com sucesso.
+      self.setState({ pending: self.state.pending.concat(add), busy: false, notice: "", error: errs.join(" ") }, function () {
+        if (add.length) self.uploadAll(true);
       });
     },
     removePending: function (i) {
+      if (this.state.busy) return;
       var p = this.state.pending.slice();
       URL.revokeObjectURL(p[i].url);
       p.splice(i, 1);

@@ -9,6 +9,7 @@ function loadControl() {
     CMS: { registerWidget: vi.fn((_name, control) => { Control = control; }) },
     h: React.createElement,
     heic2any: (globalThis as any).heic2any,
+    HeicTo: (globalThis as any).HeicTo,
     createClass: (spec: any) => {
       class Widget extends React.Component<any, any> {
         constructor(props: any) {
@@ -83,6 +84,12 @@ describe("administrative gallery", () => {
   });
 
   it("converts HEIC photos to JPG before adding", async () => {
+    vi.stubGlobal("Image", class {
+      naturalWidth = 100;
+      naturalHeight = 80;
+      onload?: () => void;
+      set src(_value: string) { queueMicrotask(() => this.onload?.()); }
+    });
     vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
     const heic2any = vi.fn().mockResolvedValue(new Blob(["j"], { type: "image/jpeg" }));
     vi.stubGlobal("heic2any", heic2any);

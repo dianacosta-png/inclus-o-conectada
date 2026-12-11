@@ -9,6 +9,7 @@ function loadSingleImageControl() {
     CMS: { registerWidget: vi.fn((name, control) => { widgets[name] = control; }) },
     h: React.createElement,
     heic2any: (globalThis as any).heic2any,
+    HeicTo: (globalThis as any).HeicTo,
     createClass: (spec: any) => {
       class Widget extends React.Component<any, any> {
         constructor(props: any) {
@@ -39,6 +40,12 @@ describe("single-image HEIC upload", () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
   it("converts HEIC to JPG and associates the generated URL with the photo", async () => {
+    vi.stubGlobal("Image", class {
+      naturalWidth = 100;
+      naturalHeight = 80;
+      onload?: () => void;
+      set src(_value: string) { queueMicrotask(() => this.onload?.()); }
+    });
     vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:converted"), revokeObjectURL: vi.fn() });
     vi.stubGlobal("heic2any", vi.fn().mockResolvedValue(new Blob(["jpg"], { type: "image/jpeg" })));
     const Control = loadSingleImageControl();

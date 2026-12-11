@@ -23,7 +23,7 @@
       this.setState({ pending: null, error: "", notice: "" });
     },
     addFiles: function (files) {
-      if (this.state.busy) return;
+      if (this.state.busy || this.processing) return;
       var self = this;
       var file = files && files[0];
       if (!file) return;
@@ -31,12 +31,15 @@
         self.setState({ error: "O arquivo \"" + file.name + "\" não é uma imagem. Escolha JPG, PNG, WEBP, GIF ou HEIC.", notice: "" });
         return;
       }
-      if (tools.isHeic(file)) self.setState({ notice: "Convertendo foto HEIC...", error: "" });
+      this.processing = true;
+      self.setState({ busy: true, notice: tools.isHeic(file) ? "Convertendo foto HEIC..." : "Preparando foto...", error: "" });
       tools.fromHeic(file).then(function (converted) {
+        self.processing = false;
         if (self.state.pending) URL.revokeObjectURL(self.state.pending.url);
-        self.setState({ pending: { file: converted, originalName: file.name, url: URL.createObjectURL(converted) }, notice: "", error: "" });
+        self.setState({ busy: false, pending: { file: converted, originalName: file.name, url: URL.createObjectURL(converted) }, notice: "", error: "" });
       }).catch(function (e) {
-        self.setState({ pending: null, notice: "", error: (e && e.message) || "Não foi possível preparar a foto. Tente novamente." });
+        self.processing = false;
+        self.setState({ busy: false, notice: "", error: (e && e.message) || "Não foi possível preparar a foto. Tente novamente." });
       });
     },
     upload: async function () {
